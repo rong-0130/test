@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Google Tasks 跨裝置資料同步工具</title>
+  <!-- 載入 Google Identity Services (GIS) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --primary: #1a73e8;
+      --primary-hover: #1557b0;
+      --danger: #d93025;
+      --danger-hover: #a50e0e;
+      --success: #188038;
+      --bg: #f8f9fa;
+      --card-bg: #ffffff;
+      --text: #202124;
+      --text-muted: #5f6368;
+      --border: #dadce0;
+      --radius: 12px;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 20px 16px 60px;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-badge {
+      font-size: 0.82rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #e8eaed;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .status-badge.connected {
+      background: #e6f4ea;
+      color: var(--success);
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 12px;
+      color: var(--text);
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--text-muted);
+    }
+
+    input[type="text"],
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      transition: background-color 0.2s, opacity 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-outline {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background: #f1f3f4;
+    }
+
+    .btn-danger {
+      background: #fce8e6;
+      color: var(--danger);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: #fad2cf;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    .hint {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .alert {
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .alert.error {
+      background: #fce8e6;
+      color: var(--danger);
+      border: 1px solid #f6aea9;
+      display: block;
+    }
+
+    .alert.info {
+      background: #e8f0fe;
+      color: #1967d2;
+      border: 1px solid #aecbfa;
+      display: block;
+    }
+
+    .task-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .task-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .task-item.completed {
+      background: #f8f9fa;
+      opacity: 0.8;
+    }
+
+    .task-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .task-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .task-title-wrap input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+    }
+
+    .task-title {
+      font-weight: 600;
+      font-size: 1rem;
+      word-break: break-word;
+    }
+
+    .task-item.completed .task-title {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    .task-notes {
+      background: #f1f3f4;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #3c4043;
+    }
+
+    .task-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    /* 編輯彈窗 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: #fff;
+      border-radius: var(--radius);
+      max-width: 500px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Google Tasks 跨裝置同步</h1>
+      <span id="statusBadge" class="status-badge">未登入</span>
+    </header>
+
+    <div id="alertBox" class="alert"></div>
+
+    <!-- 1. 連線與帳號設定區 -->
+    <section class="card">
+      <h2>1. Google 帳號與 API 連線設定</h2>
+      <div class="form-group">
+        <label for="clientIdInput">OAuth 2.0 用戶端 ID (Client ID)</label>
+        <input
+          type="text"
+          id="clientIdInput"
+          placeholder="例如：1234567890-abcdefg.apps.googleusercontent.com"
+        />
+        <p class="hint">
+          可直接貼上並在瀏覽器記住，或直接修改程式碼中的 <code>DEFAULT_CLIENT_ID</code>。請務必透過本機伺服器（如 <code>http://localhost:5500</code>）或 HTTPS 網域開啟，不可使用 <code>file://</code>。
+        </p>
+      </div>
+      <div class="form-group">
+        <label for="listTitleInput">專屬同步清單名稱（自動建立於您的 Google Tasks）</label>
+        <input type="text" id="listTitleInput" value="我的網頁專屬同步資料" />
+      </div>
+      <div class="btn-row">
+        <button id="loginBtn" class="btn-primary" onclick="handleLoginClick()">登入 Google 帳號並同步</button>
+        <button id="refreshBtn" class="btn-outline" onclick="syncAll()" disabled>立即重新同步</button>
+        <button id="logoutBtn" class="btn-outline" onclick="handleLogoutClick()" style="display: none;">登出</button>
+      </div>
+    </section>
+
+    <!-- 2. 新增同步項目區 -->
+    <section class="card">
+      <h2>2. 新增同步資料</h2>
+      <div class="form-group">
+        <label for="newTitleInput">標題（例如：項目名稱、分類標籤）</label>
+        <input type="text" id="newTitleInput" placeholder="輸入標題..." disabled />
+      </div>
+      <div class="form-group">
+        <label for="newNotesInput">詳細內容 / JSON 結構化資料（上限 8,192 字元）</label>
+        <textarea
+          id="newNotesInput"
+          placeholder='可輸入純文字，或 JSON 格式例如：{"score": 100, "tag": "重要"}'
+          disabled
+        ></textarea>
+      </div>
+      <div class="btn-row">
+        <button id="addBtn" class="btn-primary" onclick="createTask()" disabled>儲存並同步至雲端</button>
+        <button id="insertSampleJsonBtn" class="btn-outline btn-sm" onclick="fillSampleJson()" disabled>
+          填入範例 JSON
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. 雲端同步列表區 -->
+    <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 style="margin-bottom: 0;">3. 雲端同步資料列表 (<span id="itemCount">0</span>)</h2>
+        <button id="exportBtn" class="btn-outline btn-sm" onclick="exportLocalJson()" disabled>
+          匯出 JSON 備份
+        </button>
+      </div>
+      <ul id="taskListUI" class="task-list">
+        <li class="empty-state">請先登入 Google 帳號以載入跨裝置資料。</li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- 編輯資料彈窗 -->
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal">
+      <h2 style="margin-bottom: 14px;">編輯同步項目</h2>
+      <input type="hidden" id="editTaskId" />
+      <div class="form-group">
+        <label for="editTitleInput">標題</label>
+        <input type="text" id="editTitleInput" />
+      </div>
+      <div class="form-group">
+        <label for="editNotesInput">詳細內容 / JSON 資料</label>
+        <textarea id="editNotesInput" style="min-height: 120px;"></textarea>
+      </div>
+      <div class="btn-row" style="justify-content: flex-end;">
+        <button class="btn-outline" onclick="closeEditModal()">取消</button>
+        <button class="btn-primary" onclick="saveEditTask()">更新並同步</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // [設定區] 你可以直接把 Google Cloud Console 的 Client ID 填在這裡
+    // =========================================================================
+    const DEFAULT_CLIENT_ID = '';
+    const SCOPES = 'https://www.googleapis.com/auth/tasks';
+    const TASKS_API_BASE = 'https://tasks.googleapis.com/tasks/v1';
+
+    let tokenClient = null;
+    let currentClientId = '';
+    let accessToken = null;
+    let targetTaskListId = null;
+    let cachedTasks = [];
+
+    // 初始化讀取 localStorage 儲存的設定
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedClientId = localStorage.getItem('gtasks_sync_client_id') || DEFAULT_CLIENT_ID;
+      const savedListTitle = localStorage.getItem('gtasks_sync_list_title') || '我的網頁專屬同步資料';
+
+      document.getElementById('clientIdInput').value = savedClientId;
+      document.getElementById('listTitleInput').value = savedListTitle;
+
+      if (window.location.protocol === 'file:') {
+        showAlert(
+          '偵測到您目前使用 file:// 方式開啟網頁。Google OAuth 登入必須透過 http://localhost 或 https:// 網址運作，請使用 VS Code Live Server 或本機伺服器開啟。',
+          'error'
+        );
+      }
+    });
+
+    // 顯示提示訊息
+    function showAlert(message, type = 'info') {
+      const box = document.getElementById('alertBox');
+      if (!message) {
+        box.className = 'alert';
+        box.textContent = '';
+        return;
+      }
+      box.className = `alert ${type}`;
+      box.textContent = message;
+    }
+
+    // 更新介面登入狀態
+    function setAuthUIState(isLoggedIn) {
+      const badge = document.getElementById('statusBadge');
+      badge.textContent = isLoggedIn ? '已連線 Google 帳號' : '未登入';
+      badge.className = isLoggedIn ? 'status-badge connected' : 'status-badge';
+
+      document.getElementById('loginBtn').style.display = isLoggedIn ? 'none' : 'inline-flex';
+      document.getElementById('logoutBtn').style.display = isLoggedIn ? 'inline-flex' : 'none';
+
+      const interactiveIds = [
+        'refreshBtn',
+        'newTitleInput',
+        'newNotesInput',
+        'addBtn',
+        'insertSampleJsonBtn',
+        'exportBtn'
+      ];
+      interactiveIds.forEach((id) => {
+        document.getElementById(id).disabled = !isLoggedIn;
+      });
+    }
+
+    // 初始化 Google Identity Services Token Client
+    function ensureTokenClient(clientId) {
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        throw new Error('Google 登入元件尚未載入完成，請確認網路連線後重新整理頁面。');
+      }
+      if (!tokenClient || currentClientId !== clientId) {
+        currentClientId = clientId;
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: SCOPES,
+          callback: async (tokenResponse) => {
+            if (tokenResponse.error) {
+              showAlert(`Google 授權失敗：${tokenResponse.error_description || tokenResponse.error}`, 'error');
+              return;
+            }
+            accessToken = tokenResponse.access_token;
+            showAlert('');
+            setAuthUIState(true);
+            await syncAll();
+          }
+        });
+      }
+    }
+
+    // 點擊登入按鈕
+    function handleLoginClick() {
+      const clientId = document.getElementById('clientIdInput').value.trim();
+      const listTitle = document.getElementById('listTitleInput').value.trim() || '我的網頁專屬同步資料';
+
+      if (!clientId) {
+        showAlert('請先輸入 Google Cloud OAuth 用戶端 ID (Client ID)。', 'error');
+        return;
+      }
+
+      localStorage.setItem('gtasks_sync_client_id', clientId);
+      localStorage.setItem('gtasks_sync_list_title', listTitle);
+
+      try {
+        ensureTokenClient(clientId);
+        // 首次登入跳出授權視窗
+        tokenClient.requestAccessToken({ prompt: 'consent' });
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    // 點擊登出按鈕
+    function handleLogoutClick() {
+      if (accessToken && window.google && google.accounts && google.accounts.oauth2) {
+        google.accounts.oauth2.revoke(accessToken, () => {});
+      }
+      accessToken = null;
+      targetTaskListId = null;
+      cachedTasks = [];
+      setAuthUIState(false);
+      document.getElementById('itemCount').textContent = '0';
+      document.getElementById('taskListUI').innerHTML =
+        '<li class="empty-state">已登出，請重新登入以檢視同步資料。</li>';
+      showAlert('已成功登出 Google 帳號。', 'info');
+    }
+
+    // 封裝 Google Tasks API 請求（含 401 Token 過期自動提醒/重試）
+    async function tasksApiFetch(endpoint, options = {}, isRetry = false) {
+      if (!accessToken) {
+        throw new Error('尚未取得登入憑證，請先登入 Google 帳號。');
+      }
+
+      const response = await fetch(`${TASKS_API_BASE}${endpoint}`, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        }
+      });
+
+      // 若 Access Token 超過 1 小時過期，嘗試無感重新取得憑證
+      if (response.status === 401 && !isRetry && tokenClient) {
+        await new Promise((resolve, reject) => {
+          const prevCallback = tokenClient.callback;
+          tokenClient.callback = (resp) => {
+            tokenClient.callback = prevCallback;
+            if (resp.error) {
+              reject(new Error('登入憑證已過期，請重新點擊登入。'));
+            } else {
+              accessToken = resp.access_token;
+              resolve();
+            }
+          };
+          tokenClient.requestAccessToken({ prompt: '' });
+        });
+        return tasksApiFetch(endpoint, options, true);
+      }
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        const msg = errData.error?.message || `HTTP 錯誤 ${response.status}`;
+        throw new Error(`Google Tasks API 錯誤：${msg}`);
+      }
+
+      return response.status === 204 ? null : response.json();
+    }
+
+    // 尋找或建立專屬的工作清單
+    async function resolveTargetTaskList() {
+      const desiredTitle = document.getElementById('listTitleInput').value.trim() || '我的網頁專屬同步資料';
+      localStorage.setItem('gtasks_sync_list_title', desiredTitle);
+
+      const data = await tasksApiFetch('/users/@me/lists');
+      const existing = (data.items || []).find((item) => item.title === desiredTitle);
+
+      if (existing) {
+        targetTaskListId = existing.id;
+      } else {
+        const created = await tasksApiFetch('/users/@me/lists', {
+          method: 'POST',
+          body: JSON.stringify({ title: desiredTitle })
+        });
+        targetTaskListId = created.id;
+      }
+    }
+
+    // 完整同步流程（確認清單 -> 讀取所有項目 -> 渲染畫面）
+    async function syncAll() {
+      try {
+        showAlert('正在與 Google Tasks 同步資料...', 'info');
+        await resolveTargetTaskList();
+        const data = await tasksApiFetch(
+          `/lists/${encodeURIComponent(targetTaskListId)}/tasks?showCompleted=true&showHidden=true&maxResults=100`
+        );
+        cachedTasks = data.items || [];
+        renderTaskList(cachedTasks);
+        showAlert('');
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    // 渲染資料列表
+    function renderTaskList(tasks) {
+      const ul = document.getElementById('taskListUI');
+      document.getElementById('itemCount').textContent = tasks.length;
+
+      if (tasks.length === 0) {
+        ul.innerHTML = '<li class="empty-state">目前雲端清單內沒有資料，請從上方新增第一筆同步項目！</li>';
+        return;
+      }
+
+      ul.innerHTML = '';
+      tasks.forEach((task) => {
+        const isCompleted = task.status === 'completed';
+        const updatedTime = task.updated ? new Date(task.updated).toLocaleString('zh-TW') : '未知時間';
+
+        const li = document.createElement('li');
+        li.className = `task-item ${isCompleted ? 'completed' : ''}`;
+
+        // 標題與勾選框
+        const header = document.createElement('div');
+        header.className = 'task-header';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'task-title-wrap';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = isCompleted;
+        checkbox.title = '切換完成狀態';
+        checkbox.addEventListener('change', () => toggleTaskStatus(task));
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'task-title';
+        titleSpan.textContent = task.title || '(無標題)';
+
+        titleWrap.appendChild(checkbox);
+        titleWrap.appendChild(titleSpan);
+
+        // 操作按鈕
+        const actionGroup = document.createElement('div');
+        actionGroup.className = 'btn-row';
+
+        const editBtn = document.createElement('button');
+        editBtn.className = 'btn-outline btn-sm';
+        editBtn.textContent = '編輯';
+        editBtn.addEventListener('click', () => openEditModal(task));
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'btn-danger btn-sm';
+        deleteBtn.textContent = '刪除';
+        deleteBtn.addEventListener('click', () => deleteTask(task));
+
+        actionGroup.appendChild(editBtn);
+        actionGroup.appendChild(deleteBtn);
+
+        header.appendChild(titleWrap);
+        header.appendChild(actionGroup);
+        li.appendChild(header);
+
+        // 備註資料區
+        if (task.notes) {
+          const notesDiv = document.createElement('div');
+          notesDiv.className = 'task-notes';
+          notesDiv.textContent = task.notes;
+          li.appendChild(notesDiv);
+        }
+
+        // 底部時間資訊
+        const meta = document.createElement('div');
+        meta.className = 'task-meta';
+        meta.innerHTML = `<span>最後同步：${updatedTime}</span><span>ID: ${task.id.slice(0, 10)}...</span>`;
+        li.appendChild(meta);
+
+        ul.appendChild(li);
+      });
+    }
+
+    // 新增資料
+    async function createTask() {
+      const titleInput = document.getElementById('newTitleInput');
+      const notesInput = document.getElementById('newNotesInput');
+      const title = titleInput.value.trim();
+      const notes = notesInput.value.trim();
+
+      if (!title) {
+        showAlert('請輸入項目標題再儲存。', 'error');
+        return;
+      }
+
+      if (notes.length > 8192) {
+        showAlert(`詳細內容超過 Google Tasks 單筆上限（目前 ${notes.length} / 8,192 字元）。`, 'error');
+        return;
+      }
+
+      try {
+        await tasksApiFetch(`/lists/${encodeURIComponent(targetTaskListId)}/tasks`, {
+          method: 'POST',
+          body: JSON.stringify({ title, notes })
+        });
+        titleInput.value = '';
+        notesInput.value = '';
+        await syncAll();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    // 切換完成狀態
+    async function toggleTaskStatus(task) {
+      const nextStatus = task.status === 'completed' ? 'needsAction' : 'completed';
+      try {
+        await tasksApiFetch(
+          `/lists/${encodeURIComponent(targetTaskListId)}/tasks/${encodeURIComponent(task.id)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ status: nextStatus })
+          }
+        );
+        await syncAll();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    // 開啟編輯視窗
+    function openEditModal(task) {
+      document.getElementById('editTaskId').value = task.id;
+      document.getElementById('editTitleInput').value = task.title || '';
+      document.getElementById('editNotesInput').value = task.notes || '';
+      document.getElementById('editModal').classList.add('open');
+    }
+
+    // 關閉編輯視窗
+    function closeEditModal() {
+      document.getElementById('editModal').classList.remove('open');
+    }
+
+    // 儲存編輯結果
+    async function saveEditTask() {
+      const taskId = document.getElementById('editTaskId').value;
+      const title = document.getElementById('editTitleInput').value.trim();
+      const notes = document.getElementById('editNotesInput').value.trim();
+
+      if (!title) {
+        alert('標題不可為空');
+        return;
+      }
+
+      try {
+        await tasksApiFetch(
+          `/lists/${encodeURIComponent(targetTaskListId)}/tasks/${encodeURIComponent(taskId)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ title, notes })
+          }
+        );
+        closeEditModal();
+        await syncAll();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    // 刪除資料
+    async function deleteTask(task) {
+      if (!confirm(`確定要刪除「${task.title}」嗎？此操作會同步刪除 Google Tasks 內的該筆紀錄。`)) {
+        return;
+      }
+      try {
+        await tasksApiFetch(
+          `/lists/${encodeURIComponent(targetTaskListId)}/tasks/${encodeURIComponent(task.id)}`,
+          { method: 'DELETE' }
+        );
+        await syncAll();
+      } catch (err) {
+        showAlert(err.message, 'error');
+      }
+    }
+
+    // 填入範例 JSON 供測試
+    function fillSampleJson() {
+      document.getElementById('newTitleInput').value = '跨裝置設定檔範例';
+      document.getElementById('newNotesInput').value = JSON.stringify(
+        {
+          device: navigator.userAgent.includes('Mobile') ? '手機裝置' : '電腦裝置',
+          syncedAt: new Date().toISOString(),
+          settings: { theme: 'light', autoSync: true }
+        },
+        null,
+        2
+      );
+    }
+
+    // 匯出本機 JSON 備份
+    function exportLocalJson() {
+      const exportData = cachedTasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        notes: t.notes || '',
+        status: t.status,
+        updated: t.updated
+      }));
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `google-tasks-sync-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
